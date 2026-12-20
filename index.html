@@ -1,0 +1,387 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>武术 · 动作分析</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1280px;padding:24px 4%;background:#0b1017;color:#edf3fa;font:14px/1.6 system-ui}header,.row,h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,h3{justify-content:space-between}b,em{color:#52ebbc;font-style:normal}h1{font-size:clamp(24px,4vw,34px);margin:24px 0 0;letter-spacing:1px}p,small,span{color:#9cadc2}small{font-size:12px}section,article{background:#141d29;border:1px solid #263345;border-radius:16px;padding:16px;min-width:0}main,#cards{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-top:20px}h3{margin:0 0 14px;font-size:16px}button,select{font:inherit;border:1px solid #314155;background:#202d3e;color:inherit;border-radius:8px;padding:8px 12px;cursor:pointer}button:hover{border-color:#54deba}button:disabled,select:disabled{opacity:.45;cursor:default}.primary{background:#55eac0;color:#062820;font-weight:bold}#box,.stage{position:relative;background:#090f17;border-radius:10px;overflow:hidden;height:clamp(270px,29vw,390px)}video,canvas,#drop{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}#drop{display:grid;place-content:center;text-align:center;border:1px dashed #416071;border-radius:10px;cursor:pointer;background:radial-gradient(ellipse,#162934,transparent)}#drop[hidden]{display:none}svg{margin:0 auto 14px;color:#55eac0}input{accent-color:#51e5ba}input[type=range]{width:100%;margin:14px 0 0}#marks{position:relative;height:35px;margin:0 16px}#marks button{position:absolute;transform:translateX(-50%);padding:0 4px;font-size:11px;color:#55eac0}#pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stage{background-color:#0d1520;background-image:linear-gradient(#25304366 1px,transparent 1px),linear-gradient(90deg,#25304366 1px,transparent 1px);background-size:26px 26px;text-align:center;padding:10px}.gold,#ref{color:#ffbf69;accent-color:#ffbf69}#cards{grid-template-columns:repeat(3,1fr)}strong{display:block;font-size:23px;margin:8px 0}article p{margin-bottom:0}.push{margin-left:auto}#status{margin-top:10px;display:block}hr{border:0;border-top:1px solid #28374a;margin:16px 0}label{cursor:pointer}
+@media(max-width:900px){main{grid-template-columns:1fr}#cards{grid-template-columns:1fr 1fr}}@media(max-width:560px){body{padding:14px 3%}section{padding:12px}#cards{grid-template-columns:1fr}.row{gap:6px}button,select{padding:8px}#box{height:245px}}
+.stage canvas{touch-action:none;cursor:grab;object-fit:fill}.stage b,#hint{position:relative;z-index:1;pointer-events:none;background:#0d1520aa}#hint{display:block;margin-top:75px}#hint[hidden]{display:none}progress{width:100%;accent-color:#52ebbc}#model,#status{overflow-wrap:anywhere}#pair{grid-template-columns:repeat(2,minmax(0,1fr))}#status{color:#d5e6f6}
+</style>
+<header><b>◈　武术训练室</b><small id="model">模型加载中…</small><button hidden id="retryM">重试加载模型</button></header>
+<h1>武术 <span>动作分析</span></h1><div class="row"><select id="action" aria-label="选择动作"></select><small class="push">视频仅在本地浏览器处理，不上传服务器</small></div>
+<main><section><h3>视频回放 <button id="pick">＋ 选择视频</button></h3>
+<input hidden type="file" accept="video/*" id="file">
+<div id="box"><video muted playsinline webkit-playsinline preload="auto"></video>
+<div id="drop"><svg width="48" height="48" viewBox="0 0 48 48" stroke="currentColor" fill="none" stroke-width="2"><path d="M6 29v9q0 4 4 4h28q4 0 4-4v-9M24 32V6M13 17 24 6l11 11"/></svg><b>点击选择或拖入视频</b><small>建议固定机位，全身入镜，保留起落前后画面</small></div></div>
+<input id="seek" aria-label="视频进度" type="range" min="0" max="1" step="any" value="0"><div id="marks"></div>
+<div class="row"><button id="play">播放</button><button id="prev">上一帧</button><button id="next">下一帧</button><select id="rate" aria-label="视频速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select><small id="time" class="push">00:00 / 00:00</small></div>
+<hr><div class="row"><button class="primary" id="scan">分析整段视频</button><span id="count">已识别 0 帧</span></div><small id="modelNote" role="status"></small><progress id="bar" max="100" value="0"></progress><button hidden id="retry">重试</button><small id="status" role="status">播放时自动识别骨骼，整段分析按每秒 30 帧采样。</small></section>
+<section><h3>3D 动作对比 <label><input type="checkbox" id="sync"> 与我的视频同步播放</label></h3>
+<div id="pair"><div class="stage"><b>我的动作</b><canvas id="mine"></canvas><small id="hint">等待读取姿态</small></div><div class="stage"><b class="gold">标准示范</b><canvas id="demo"></canvas></div></div>
+<small id="gl"></small><button hidden id="retry3">重试 3D</button><input id="ref" aria-label="示范进度" type="range" min="0" max="1" step="any" value="0">
+<div class="row"><button id="toggle">暂停示范</button><select id="speed" aria-label="示范速度"></select><b class="gold push" id="phase"></b></div>
+<hr><small id="coach"></small></section></main>
+<h2>动作报告</h2><span>击响按手脚接近估算，不检测声音。画面距离按估算身高归一化，受拍摄角度影响。参考值为训练提示阈值，非竞赛评分标准。请使用单次完整动作视频。</span><div id="cards"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),v=document.querySelector('video'),say=s=>$('status').textContent=s,
+clamp=x=>Math.max(0,Math.min(1,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+const actions=[
+ ['腾空摆莲 540°',540,'外摆击响','右腿由内向外画弧，右手拍脚，向右转体，抱臂并腿后稳落。'],
+ ['旋风脚',360,'里合击响','右腿从外向内扣，左手迎拍，向左转体后收紧。'],
+ ['腾空飞脚',0,'弹踢击响','提膝后右腿向前弹踢，右手拍脚，保持正向，无转体。'],
+ ['旋子转体',360,'横身扫转','俯身侧起，双腿分开扫转，身体绕横置的纵轴滚转，依次落脚。']
+];
+let mode=0,views={},yaw=.32,pitch=.13,current;
+const cds=['https://cdn.jsdelivr.net/npm/','https://unpkg.com/'];
+async function limit(p,ms=18000){
+ let timer;try{return await Promise.race([p,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('网络超时')),ms))])}finally{clearTimeout(timer)}
+}
+async function fallback(urls,fn){
+ let error;for(const url of urls)try{return await fn(url)}catch(e){console.warn(url,e);error=e}
+ throw error
+}
+function build(T,id,color){
+ const canvas=$(id),renderer=new T.WebGLRenderer({canvas,antialias:true}),scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,50);
+ renderer.setClearColor(0x0d1520);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ scene.add(new T.GridHelper(8,32,0x507187,0x27394b),new T.HemisphereLight(0xffffff,0x7589ad,1.6));
+ const sun=new T.DirectionalLight(0xfff5dd,2.4);sun.position.set(3,5,4);scene.add(sun);
+ const suit=new T.MeshStandardMaterial({color,roughness:.48}),dark=new T.MeshStandardMaterial({color:0x506987});
+ function mesh(g,m){let o=new T.Mesh(g,m);scene.add(o);return o}
+ const ball=new T.SphereGeometry(1,24,16),head=mesh(ball,suit),nose=mesh(ball,dark),torso=mesh(ball,suit);
+ const up=new T.Vector3(0,1,0),links=[[23,24,.105],[11,12,.09]];
+ for(let i=0;i<2;i++)for(let [a,b,r] of [[11,13,.064],[13,15,.052],[23,25,.092],[25,27,.069],[27,31,.055]])links.push([a+i,b+i,r]);
+ for(let l of links)l.push(mesh(new T.CapsuleGeometry(l[2],.32,6,16),l[0]>=23?dark:suit));
+ return points=>{
+ let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+ if(canvas.width!==Math.floor(w*renderer.getPixelRatio())||canvas.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false);
+ let size=Math.max(1.39,1.28*h/w);
+ Object.assign(camera,{left:-size*w/h,right:size*w/h,top:size,bottom:-size});
+ camera.position.set(5*Math.sin(yaw)*Math.cos(pitch),1.06+5*Math.sin(pitch),5*Math.cos(yaw)*Math.cos(pitch));camera.lookAt(0,1.06,0);camera.updateProjectionMatrix();
+ for(let o of scene.children)if(o.isMesh)o.visible=!!points;
+ if(points){
+ const p=points.map(q=>new T.Vector3(q.x,q.y,q.z)),center=(a,b)=>p[a].clone().lerp(p[b],.5);
+ let s=center(11,12),hip=center(23,24),y=s.clone().sub(hip),x=p[11].clone().sub(p[12]).normalize(),z=x.clone().cross(y).normalize();
+ torso.position.copy(s).lerp(hip,.5);torso.scale.set(.224,y.length()*.63,.135);
+ torso.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z).normalize(),y.normalize(),z));
+ head.position.copy(p[0]);head.scale.set(.116,.145,.125);nose.position.copy(p[0]).addScaledVector(z,.119);nose.scale.setScalar(.034);
+ for(let [a,b,r,o] of links){
+ let d=p[b].clone().sub(p[a]);o.position.copy(center(a,b));o.scale.y=(d.length()+1.4*r)/(.32+2*r);o.quaternion.setFromUnitVectors(up,d.normalize())
+ }}
+ renderer.render(scene,camera)
+ }
+}
+async function three(){
+ $('gl').textContent='正在加载 3D…';$('retry3').hidden=true;
+ let step='Three.js 下载失败，请检查网络';
+ try{
+ const T=await fallback(cds,b=>limit(import(b+'three@0.160.0/build/three.module.js')));
+ step='无法建立 3D 场景，请检查 WebGL 2 或硬件加速';
+ for(const id of ['demo','mine'])views[id]??=build(T,id,id==='mine'?0x52ebbc:0xffbb62);
+ $('gl').textContent='拖动任一模型旋转双侧视角 · 我的动作按髋部居中';show(current)
+ }catch(e){console.error(e);$('gl').textContent=step;$('retry3').hidden=false}
+}
+$('retry3').onclick=three;
+for(let c of document.querySelectorAll('.stage canvas')){
+ let point;c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);point=e};
+ c.onlostpointercapture=()=>point=null;
+ c.onpointermove=e=>{if(point){yaw-=(e.clientX-point.clientX)*.012;pitch=Math.max(-.65,Math.min(.9,pitch+(e.clientY-point.clientY)*.01));point=e;show(current)}}
+}
+function show(world){
+ current=world;$('hint').hidden=!!world;
+ views.mine?.(world?.map(q=>({x:q.x,y:.97-q.y,z:-q.z})))
+}
+function standard(t){
+ const spin=mode===3,inside=mode===1,fly=mode===2;
+ const key=(...a)=>{let times=[0,.18,.29,.39,.46,.55,.68,.82,1],i=Math.max(1,times.findIndex(x=>x>=t));return a[i-1]+(a[i]-a[i-1])*(t-times[i-1])/(times[i]-times[i-1])};
+ let turn=key(0,0,.07,.19,.28,.46,.8,1,1)*actions[mode][1],r=(inside?1:-1)*turn*Math.PI/180;
+ let lean=spin?key(0,.9,1.42,1.57,1.57,1.57,1.45,.65,0):0;
+ if(spin)r=key(0,0,.5,1,1.5,2,2.6,3,3.14);
+ const H=key(.92,.71,1.04,1.24,1.29,1.27,1.1,.7,.88),p=[];
+ function put(i,x,y,z=0){
+ if(spin){let a=turn*Math.PI/180;[x,z]=[x*Math.cos(a)-z*Math.sin(a),x*Math.sin(a)+z*Math.cos(a)];[x,y]=[x*Math.cos(lean)+y*Math.sin(lean),y*Math.cos(lean)-x*Math.sin(lean)]}
+ p[i]={x:x*Math.cos(r)+z*Math.sin(r),y:H+y,z:z*Math.cos(r)-x*Math.sin(r)}
+ }
+ put(0,0,.76,.05);
+ for(let n=0;n<2;n++){
+ let d=n?-1:1,kick=n&&!spin,arc=(inside?-1:1)*key(0,0,.52,.48,-.26,-1.1,0,0,0);
+ if(fly)arc=0;
+ let lift=kick?key(.23,.67,1.4,2.03,2.34,1.46,.16,.68,.34):key(.23,.67,.4,.32,.25,.18,.15,.68,.34);
+ let bend=kick?key(0,.25,1.2,fly?1.38:.32,0,.45,.1,.24,0):key(0,.25,.84,1,1,.6,.1,.24,0);
+ let x=d*.12,y=0,z=0;
+ put(23+n,x,y);
+ for(let j=0;j<2;j++){
+ let a=lift-(j?bend:0),b=.43*Math.sin(a);
+ x+=spin?d*.43*Math.sin(lean)*.52:kick?b*Math.sin(arc):d*b*.68;
+ z+=spin?d*.12*Math.sin(lean):kick?b*Math.cos(arc):b*.6;
+ y-=.43*Math.cos(a)*(spin?1-.15*Math.sin(lean):1);
+ put(25+n+j*2,x,y,z)
+ }
+ put(31+n,x,y-.02,z+.15);
+ put(11+n,d*.2,.54);
+ let reach=!spin&&n===(inside?0:1)?key(0,0,0,.34,1,.2,0,0,0):0;
+ let spread=key(.32,.65,.75,.72,.69,.29,.19,.68,.34);
+ let ax=d*spread*(1-reach)+(inside?.04:fly?-.12:-.28)*reach,ay=key(.04,.14,.51,.52,.56,.32,.32,.42,.06)+.06*reach,az=.16+.44*reach;
+ put(13+n,(ax+d*.2)/2+d*.08,(ay+.54)/2-.12,az*.46);put(15+n,ax,ay,az)
+ }
+ views.demo?.(p);$('phase').textContent=['预摆','起跳',actions[mode][2],spin?'滚转':fly?'收腿':'收紧','落地'][[.18,.39,.54,.82].filter(x=>t>=x).length]+' · '+Math.round(turn)+'°'
+}
+let pose,ready=false,busy=false,url,frames=[],stamp=0,running=true,last=0,dirty=false;
+const sync=$('sync'),seek=$('seek'),ref=$('ref'),rate=$('rate');
+$('speed').innerHTML=rate.innerHTML;
+function controls(){
+ for(let id of ['play','prev','next','seek','rate','sync','pick','scan'])$(id).disabled=busy||(id!=='pick'&&!ready)||(id==='scan'&&!pose);
+ for(let id of ['ref','toggle','speed'])$(id).disabled=sync.checked;
+ $('toggle').textContent=running?'暂停示范':'播放示范'
+}
+let loading=false,source,watch;
+function modelNote(){
+ $('modelNote').textContent=pose?'':$('model').textContent;
+ if(!pose&&!$('retryM').hidden){
+ let b=document.createElement('button');b.textContent='重试加载模型';b.onclick=init;$('modelNote').append(b)
+ }
+}
+new MutationObserver(modelNote).observe($('model'),{childList:true});
+function fail(msg,fn){
+ say(msg);$('retry').hidden=false;$('retry').onclick=()=>{$('retry').hidden=true;fn()}
+}
+async function init(){
+ if(loading)return;
+ loading=true;$('retryM').hidden=true;
+ const bases=cds.map(b=>b+'@mediapipe/tasks-vision@0.10.14');
+ let part='识别组件下载';
+ const state=s=>{$('model').textContent='正在加载'+s+'…';part=s};
+ try{
+ state('识别组件');
+ const {FilesetResolver,PoseLandmarker}=await fallback(bases,b=>limit(import(b+'/vision_bundle.mjs')));
+ state('人体模型');
+ const path='mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+ let data=await fallback(['https://storage.googleapis.com/'+path,'https://mediapipe-models.storage.googleapis.com/'+path.slice(17)],u=>limit((async()=>{
+ let res=await fetch(u);if(!res.ok)throw Error('HTTP '+res.status);
+ let bytes=new Uint8Array(await res.arrayBuffer());if(bytes.length<1000000)throw Error('模型文件不完整');return bytes
+ })(),30000));
+ state('WASM 及姿态引擎');
+ pose=await fallback(bases,b=>limit((async()=>PoseLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(b+'/wasm'),{baseOptions:{modelAssetBuffer:data.slice(),delegate:'CPU'},runningMode:'VIDEO',numPoses:1}))(),30000));
+ $('model').textContent='● 人体模型就绪';controls();if(ready)say('视频和模型已就绪，点击分析整段视频。');capture()
+ }catch(e){console.error(e);$('model').textContent=part+'失败，请检查网络或更新浏览器 · '+e.message;$('retryM').hidden=false}
+ finally{loading=false}
+}
+$('retryM').onclick=init;
+function capture(t=v.currentTime){
+ if(!ready||!pose||v.seeking||v.readyState<2)return;
+ try{
+ let index=Math.round(t*30),f=frames[index];
+ if(!f){
+ stamp=Math.max(performance.now(),stamp+33);
+ let result=pose.detectForVideo(v,stamp),points=result.landmarks?.[0];
+ let p=points?.map(q=>({x:q.x*v.videoWidth,y:q.y*v.videoHeight,z:q.z*v.videoWidth,c:q.visibility??1}));
+ frames[index]=f={t,p,world:result.worldLandmarks?.[0]};dirty=true
+ }
+ show(f.world)
+ }catch(e){console.error(e);pose=null;$('model').textContent='人体识别失败，请重试 · '+e.message;$('retryM').hidden=false;controls();if(!busy)fail('无法识别当前视频帧，请重新加载模型',init)}
+}
+function load(file){
+ if(!file||busy)return;
+ source=file;clearTimeout(watch);$('retry').hidden=true;$('bar').value=0;
+ v.muted=true;v.pause();ready=false;sync.checked=false;controls();frames=[];report();show();
+ if(url)URL.revokeObjectURL(url);
+ url=URL.createObjectURL(file);say('正在读取本地视频…');$('drop').hidden=true;
+ watch=setTimeout(()=>{if(!ready)v.onerror()},20000);
+ v.src=url;v.load()
+}
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+$('pick').onclick=$('drop').onclick=()=>$('file').click();
+window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])};
+v.onloadedmetadata=()=>{if(!busy&&!ready)say('已读取视频信息，正在解码首帧…')};
+v.onloadeddata=v.oncanplay=()=>{
+ if(ready||busy||v.readyState<2)return;clearTimeout(watch);
+ ready=!!v.videoWidth&&Number.isFinite(v.duration)&&v.duration>0;
+ $('drop').hidden=ready;controls();v.playbackRate=+rate.value;
+ if(!ready)return v.onerror();
+ say('视频已就绪，步进约 1/30 秒。'+(pose?'点击分析整段视频。':'等待人体模型就绪，请查看顶部状态。'));capture()
+};
+v.onerror=()=>{clearTimeout(watch);ready=false;$('drop').hidden=false;controls();fail(v.error?'视频读取失败，请使用 H.264 MP4':'视频加载超时或时长无效，请重试',()=>load(source))};
+v.onresize=()=>{if(!busy)capture()};
+v.onseeked=()=>{if(!busy)capture()};
+v.onplay=()=>$('play').textContent='暂停';v.onpause=()=>$('play').textContent='播放';
+$('play').onclick=async()=>{try{if(v.paused)await v.play();else v.pause()}catch{fail('播放失败，请重试或更换视频',()=>$('play').click())}};
+function jump(t){if(ready&&!busy){v.pause();v.currentTime=Math.max(0,Math.min(v.duration,t))}}
+$('prev').onclick=()=>jump(v.currentTime-1/30);$('next').onclick=()=>jump(v.currentTime+1/30);
+seek.oninput=()=>jump(seek.value*v.duration);rate.onchange=()=>v.playbackRate=+rate.value;
+sync.onchange=controls;$('toggle').onclick=()=>{running=!running;controls()};
+ref.oninput=()=>{running=false;controls()};
+function fmt(t){return String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(2).padStart(5,'0')}
+function loop(now){
+ requestAnimationFrame(loop);
+ if(ready){
+ seek.value=v.currentTime/v.duration;$('time').textContent=fmt(v.currentTime)+' / '+fmt(v.duration);
+ if(!busy&&!v.paused)capture()
+ }
+ if(sync.checked)ref.value=seek.value;
+ else if(running)ref.value=(+ref.value+Math.min(80,now-last)*$('speed').value/3600)%1;
+ last=now;standard(+ref.value)
+}
+function seekTo(t){
+ return new Promise(resolve=>{
+ const done=ok=>{clearTimeout(timer);v.removeEventListener('seeked',check);v.removeEventListener('loadeddata',check);v.removeEventListener('error',bad);resolve(ok)};
+ const valid=()=>!v.seeking&&v.readyState>=2&&Math.abs(v.currentTime-t)<.018;
+ const check=()=>{if(valid())done(true)},bad=()=>done(false),timer=setTimeout(()=>done(valid()),1500);
+ if(valid())return done(true);
+ v.addEventListener('seeked',check);v.addEventListener('loadeddata',check);v.addEventListener('error',bad);
+ try{v.currentTime=t}catch{bad()}
+ })
+}
+$('scan').onclick=async()=>{
+ if(!ready||!pose||busy)return;
+ const old=v.currentTime;busy=true;controls();v.pause();frames=[];report();$('retry').hidden=true;
+ let skipped=0,miss=0,total=Math.ceil(v.duration*30);
+ function update(i){let percent=Math.floor(100*i/total);$('bar').value=percent;say('分析中 '+percent+'% · '+i+' / '+total+' 帧 · 跳过 '+skipped)}
+ try{
+ update(0);
+ for(let i=0;i<total;i++){
+ if(await seekTo(i/30)){capture(i/30);miss=0}
+ else{skipped++;miss++}
+ if(!ready)throw Error('视频解码失败，请换用 H.264 MP4');
+ if(!pose)throw Error('姿态推理失败，请重新加载人体模型');
+ if(miss>=6)throw Error('连续定位视频帧超时，请尝试较短的 MP4');
+ update(i+1);if(i%4===0)await new Promise(r=>setTimeout(r,16))
+ }
+ let restored=await seekTo(old);
+ if(!frames.some(f=>f.p))throw Error('未识别到人体，请使用全身清晰入镜的视频');
+ if(!frames.some(f=>f.world))throw Error('未返回三维关节位置，请重新选择清晰的全身视频');
+ let msg='分析完成 100% · 跳过 '+skipped+' 帧。可点击阶段标记回看。';
+ if(skipped||!restored)fail(msg+(!restored?'未能恢复播放位置。':'部分帧定位超时。'),()=>$('scan').click());else say(msg)
+ }catch(e){fail(e.message,async()=>{if(!ready)return load(source);if(!pose)await init();if(pose)$('scan').click()})}
+ finally{busy=false;controls();report();if(ready&&pose)show(frames[Math.round(v.currentTime*30)]?.world)}
+};
+const names=['转体总角度','击响时机','击响后收紧程度','上身最大倾斜','起跳高度','落地稳定性'],
+refs=['目标 540°','起跳后腾空时长的 30%–65%','0.3 秒内腕距 ≤ 身高 18%','偏离竖直 ≤ 15°','髋上升 ≥ 身高 20%','0.5 秒内横移 ≤ 身高 8%'];
+const mean=a=>a.reduce((s,x)=>s+x,0)/a.length,minBy=(a,get)=>a.reduce((x,y)=>get(x)<get(y)?x:y),pct=x=>(100*x).toFixed(1)+'%',sec=t=>t.toFixed(2)+' 秒';
+function analyze(a,out){
+ if(a.length<12)return;
+ const marker=(f,name)=>{
+ let el=document.createElement('button');el.textContent=name;el.title=sec(f.t);el.style.left=100*f.t/v.duration+'%';el.onclick=()=>jump(f.t);$('marks').append(el)
+ };
+ const ok=(p,...ids)=>ids.every(i=>p[i].c>.43);
+ for(let f of a){
+ let p=f.p,h=f.h=mid(p[23],p[24]),s=f.s=mid(p[11],p[12]),c=mid(h,s);
+ f.w=ok(p,15,16)?(dist(p[15],c)+dist(p[16],c))/2:null;
+ f.size=dist(s,h)+dist(s,p[0])*1.5+mean([23,24].map(i=>dist(p[i],p[i+2])+dist(p[i+2],p[i+4])));
+ f.floor=Math.max(p[27].y,p[28].y);f.ankle=Math.min(p[27].y,p[28].y)
+ }
+ const H=a.map(f=>f.size).sort((x,y)=>x-y)[Math.floor(a.length*.75)];
+ if(!(H>0))return;
+ const spin=mode===3;
+ const segment=(x,y)=>a.filter(f=>f.t>=x&&f.t<=y);
+ const quant=(xs,q)=>xs.sort((x,y)=>x-y)[Math.floor((xs.length-1)*q)];
+ const smooth=(list,i,get)=>quant(list.slice(Math.max(0,i-2),i+3).map(get),.5);
+ a.forEach((f,i)=>{
+   f.hy=smooth(a,i,g=>g.h.y);
+   f.foot=smooth(a,i,g=>g.floor);
+ });
+ // 画面纵坐标向下，较低的脚踝也抬起才算双脚离地。
+ const ground=quant(a.map(f=>f.foot),.9),base=quant(a.map(f=>f.hy),.7);
+ const lift=f=>(base-f.hy)/H,clearance=f=>(ground-f.foot)/H;
+ const airborne=f=>lift(f)>.012&&clearance(f)>.012&&lift(f)+clearance(f)>.04;
+ // 明确击响可区分主跳与更高的预跳，无击响线索时使用全段最高点。
+ const strikes=spin?[]:a.filter(({p,h})=>[27,28].some(i=>p[i].y<h.y-.03*H&&[15,16].some(j=>ok(p,j)&&dist(p[i],p[j])<.19*H)));
+ const anchor=strikes.length?minBy(strikes,f=>f.ankle):null;
+ const globalPeak=minBy(a,f=>f.hy);
+ const highest=anchor&&Math.abs(globalPeak.t-anchor.t)>.8?minBy(segment(anchor.t-.55,anchor.t+.55),f=>f.hy):globalPeak;
+ const peaks=a.filter(f=>airborne(f)&&Math.abs(f.t-highest.t)<.2);
+ let peak=minBy(peaks.length?peaks:a,f=>f.hy),k=a.indexOf(peak);
+ let left=k,right=k;
+ while(left>0&&airborne(a[left]))left--;
+ while(right<a.length-1&&airborne(a[right]))right++;
+ let start=a[left],end=a[right];
+ const estimated=!peaks.length||airborne(start)||airborne(end)||end.t-start.t<.14||
+   segment(start.t,end.t).some((f,i)=>i&&f.t-a[left+i-1].t>.16);
+ if(estimated){
+   peak=highest;
+   // 随回落速度扩展窗口，慢放时允许更长的腾空时间。
+   const radius=Math.min(2,Math.max(.45,(a.at(-1).t-a[0].t)*.35));
+   const nearBase=f=>f.hy>=base-Math.max(0,base-peak.hy)*.04;
+   function boundary(side){
+     const window=a.filter(f=>side*(f.t-peak.t)>0&&Math.abs(f.t-peak.t)<=radius);
+     if(side<0)window.reverse();
+     return (lift(peak)>.003&&window.find(f=>Math.abs(f.t-peak.t)>=.12&&nearBase(f)))||
+       window.find(f=>Math.abs(f.t-peak.t)>=radius*.5)||window.at(-1)||peak;
+   }
+   start=boundary(-1);end=boundary(1);
+ }
+ const air=segment(start.t,end.t),duration=end.t-start.t;
+ marker(start,'起跳');marker(end,'落地');
+ const gap=({p})=>Math.min(...[27,28].flatMap(i=>[15,16].map(j=>dist(p[i],p[j]))));
+ const candidates=air.filter(f=>f.ankle<f.h.y-.03*H&&gap(f)<.19*H&&f.w!=null);
+ const hit=candidates.length?minBy(candidates,f=>f.ankle):minBy(air,gap);
+ if(!spin){
+ marker(hit,'击响');
+ let post=segment(hit.t,hit.t+.301).filter(f=>f.w!=null);
+ if(hit.w!=null&&post.length){
+ let tight=minBy(post,f=>f.w),w=tight.w/H;
+ out[2]=[pct(hit.w/H)+' → '+pct(w),w<=.18,'击响后手臂仍张开，听到击响声立刻抱臂。','双腕已靠近躯干，保持并腿收紧。'];
+ if(tight.t>hit.t+.04&&tight.w<hit.w-.04*H)marker(tight,'收紧')
+ }
+ }
+ const tail=segment(end.t,end.t+.501);
+ const d=Math.max(...tail.map(f=>Math.abs(f.h.x-end.h.x)))/H;
+ out[5]=[pct(d),d<=.08,'落地后髋部横移较大，屈膝稳住重心。','落地重心较稳。'];
+ const ratio=duration?(hit.t-start.t)/duration:0;
+ const torso=air.slice(1,-1);
+ if(!torso.length)torso.push(peak);
+ const angle=f=>Math.atan2(Math.abs(f.s.x-f.h.x),f.h.y-f.s.y)*180/Math.PI;
+ // 旋子转体保留横身判定。
+ const tilt=Math.min(spin?180:60,Math.max(...torso.map((_,i)=>smooth(torso,i,angle))));
+ const height=Math.max(0,(start.hy-peak.hy)/H);
+ if(!spin)out[1]=[sec(hit.t)+' · '+pct(ratio),ratio>=.3&&ratio<=.65,ratio<.3?'击响偏早，先充分起跳。':'击响偏晚，提前完成腿法以留出收紧时间。','击响节奏合适。'];
+ out[3]=[tilt.toFixed(1)+'°',spin?Math.abs(tilt-90)<=20:tilt<=15,spin?'横身角度偏离水平。':'躯干倾斜较大，立腰收腹，避免后仰。',spin?'躯干接近水平。':'上身保持较直。'];
+ out[4]=[pct(height),height>=.2,'髋部上升较少，预摆后充分蹬伸向上。','髋部上升幅度较好。'];
+ let partial=false;
+ const axis=air.map(f=>{
+ let p=f.world;
+ if(!p||[11,12,23,24].some(i=>!p[i]||(p[i].visibility??1)<.43)){
+   partial=true;p=f.p;
+ }
+ const vec=(i,j)=>['x','y','z'].map(k=>p[i][k]-p[j][k]);
+ const unit=a=>a.map(x=>x/Math.hypot(...a));
+ let x=unit(vec(12,11)),y=unit(vec(23,11).map((n,i)=>n+vec(24,12)[i]));
+ return {x,y}
+ }).filter(({x,y})=>x.every(Number.isFinite)&&(!spin||y.every(Number.isFinite)));
+ let sum=0;
+ const cross=(a,b)=>a.map((_,i)=>a[(i+1)%3]*b[(i+2)%3]-a[(i+2)%3]*b[(i+1)%3]),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+ for(let i=1;i<axis.length;i++){
+ let a=axis[i-1],b=axis[i],u=spin?a.y:[0,1,0],l=cross(u,a.x),r=cross(u,b.x);
+ if(Math.min(Math.hypot(...l),Math.hypot(...r))<.35){partial=true;continue}
+ let d=Math.atan2(dot(u,cross(l,r)),dot(l,r));if(Math.abs(d)>2.2){partial=true;continue}sum+=d
+ }
+ let deg=Math.abs(sum)*180/Math.PI,target=actions[mode][1];
+ if(Number.isFinite(deg))out[0]=[Math.round(deg)+'°',Math.abs(deg-target)<=30,deg<target?'转体不足，复查起跳和空中姿态。':'转体偏多，注意落地方向。','接近目标转角。']
+ out.forEach((r,i)=>{
+   if(estimated||(i===0&&(partial||axis.length<air.length))||
+      (i===5&&tail.at(-1).t-end.t<.46)||
+      ([1,2].includes(i)&&!candidates.length)||(i===2&&a.at(-1).t-hit.t<.29)){
+     r[2]='估算 · '+r[2];r[3]='估算 · '+r[3];
+   }
+ });
+}
+function report(){
+ dirty=false;let a=frames.filter(f=>f.p),out=[];$('count').textContent='已识别 '+a.length+' 帧';$('marks').replaceChildren();
+ if(ready)analyze(a.filter(f=>[11,12,23,24,27,28].every(i=>f.p[i].c>.43)),out);
+ let right=-100,row=0;
+ for(let el of [...$('marks').children].sort((a,b)=>parseFloat(a.style.left)-parseFloat(b.style.left))){
+ let x=el.offsetLeft;row=x-right<42?row+1:0;right=x;el.style.top=row*20+'px'
+ }
+ $('marks').style.height=Math.max(35,...[...$('marks').children].map(e=>e.offsetTop+30))+'px';
+ $('cards').innerHTML=names.map((n,i)=>{
+ if(mode===3&&(i===1||i===2))return '<article><b>'+n+'</b><strong>不适用</strong><small>旋子转体无击响</small></article>';
+ let r=out[i];return '<article><b>'+n+'</b><strong>'+(r?r[0]:'—')+'</strong><small>参考 · '+refs[i]+'</small><p>'+(r?r[1]?'<b>好</b> · '+r[3]:'<span class="gold">需改进</span> · '+r[2]:'数据不足，需清晰连续的完整动作')+'</p></article>'
+ }).join('')
+}
+window.addEventListener('resize',()=>{show(current);report()});
+actions.forEach(([label],i)=>$('action').add(new Option(label,i)));
+$('action').onchange=()=>{
+ mode=+$('action').value;ref.value=0;running=true;controls();
+ $('coach').textContent=actions[mode][3];refs[0]='目标 '+actions[mode][1]+'°';
+ refs[3]=mode===3?'偏离竖直 70°–110°':'偏离竖直 ≤ 15°';
+ report()
+};
+setInterval(()=>{if(dirty&&!busy)report()},600);
+$('action').onchange();show();requestAnimationFrame(loop);init();three()
+</script></html>
